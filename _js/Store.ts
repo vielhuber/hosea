@@ -11,7 +11,7 @@ export default class Store {
             mails: null,
             weather: null,
 
-            hourBegin: 9,
+            hourBegin: 8,
             shiftingView: !hlp.isMobile() ? false : false,
             shiftingViewPrevDays: !hlp.isMobile() ? 0 : 0,
             weeksInViewport: !hlp.isMobile() ? 8 : 1,

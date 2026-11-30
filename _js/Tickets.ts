@@ -611,29 +611,17 @@ export default class Tickets {
         return new Promise((resolve, reject) => {
             if (['tonight', 'weekend', 'next'].includes(data.date)) {
                 let d = new Date();
-                /*
-                if (d.getHours() >= 21) {
-                    d.setDate(d.getDate() + 1);
-                    d.setHours(9);
-                }
-                */
                 if (data.date === 'weekend') {
                     while (d.getDay() % 6 !== 0) {
                         d.setDate(d.getDate() + 1);
                     }
                 }
                 if (data.date === 'next') {
-                    data.date = Scheduler.determineNextFreeSlot(
-                        ('0' + d.getDate()).slice(-2) +
-                            '.' +
-                            ('0' + (d.getMonth() + 1)).slice(-2) +
-                            '.' +
-                            d.getFullYear().toString().substr(-2) +
-                            ' ' +
-                            Dates.timeFormat(d.getHours() + 1) +
-                            '-' +
-                            Dates.timeFormat(d.getHours() + 1.5)
-                    );
+                    data.date = Scheduler.determineNextFreeSlot(d);
+                    if (data.date === null) {
+                        reject({ success: false });
+                        return;
+                    }
                 } else {
                     data.date =
                         ('0' + d.getDate()).slice(-2) +

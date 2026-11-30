@@ -157,9 +157,7 @@ export default class Scheduler {
                                         ${Weather.outputWeather(Dates.getDayOfActiveViewport(i + 1))}
                                         ${
                                             Dates.sameDay(Dates.getDayOfActiveViewport(i + 1), Dates.getCurrentDate())
-                                                ? '<div style="top:' +
-                                                  Scheduler.indicatorIntervalValue() +
-                                                  'px;" class="scheduler__cell--indicator"></div>'
+                                                ? '<div class="scheduler__cell--indicator" hidden></div>'
                                                 : ''
                                         }
                                     </td>
@@ -168,7 +166,7 @@ export default class Scheduler {
                             .join('')}
                     </tr>
                 </thead>
-                <tbody class="scheduler__table-body">
+                <tbody class="scheduler__table-body" style="--scheduler-row-count: ${24 + 1 - Store.data.hourBegin};">
                     <tr class="scheduler__row">
                         <td class="scheduler__cell" style="width: ${width};"></td>
                         ${Array(
@@ -244,8 +242,7 @@ export default class Scheduler {
                                         ${
                                             // MO-FR
                                             [1, 2, 3, 4, 5].includes(Dates.getDayOfActiveViewport(i + 1).getDay()) &&
-                                            // 09:00-13:00, 14:00-18:00
-                                            ((j >= 9 && j < 13) || (j >= 14 && j < 18))
+                                            ((j >= Store.data.hourBegin && j < 13) || (j >= 14 && j < 18))
                                                 ? ' scheduler__cell--main'
                                                 : ''
                                         }
@@ -566,46 +563,42 @@ export default class Scheduler {
         return generatedDates;
     }
 
-    static determineNextFreeSlot(str) {
-        let d = Dates.parseDateString(str, 'scheduler')[0],
-            dates = [];
-        Store.data.tickets.forEach(tickets__value => {
-            let parsed_values = Dates.parseDateString(tickets__value.date, 'scheduler');
-            if (parsed_values !== false && parsed_values.length > 0) {
-                parsed_values.forEach(parsed_values__value => {
-                    dates.push({
-                        date: parsed_values__value.date,
-                        begin: parsed_values__value.begin,
-                        end: parsed_values__value.end
-                    });
-                });
-            }
-        });
-        let conflict = true;
-        while (conflict === true) {
-            conflict = false;
-            dates.forEach(dates__value => {
-                if (dates__value.begin === null || dates__value.end === null || d.begin === null || d.end === null) {
-                    return;
-                }
-                if (Dates.compareDates(d.date, dates__value.date) !== 0) {
-                    return;
-                }
-                if (d.end <= dates__value.begin || dates__value.end <= d.begin) {
-                    return;
-                }
-                d.begin += 0.5;
-                d.end += 0.5;
-                if (d.begin >= 21) {
-                    d.date.setDate(d.date.getDate() + 1);
-                    d.date.setHours(9);
-                    d.begin = 9;
-                    d.end = 9.5;
-                }
-                conflict = true;
-            });
+    static determineNextFreeSlot(date: Date): string | null {
+        let begin = Math.max(date.getHours() + 1, Store.data.hourBegin),
+            activeDay = Store.data.session.activeDay;
+        if (begin >= 24) {
+            date = Dates.addDays(date, 1);
+            begin = Store.data.hourBegin;
         }
-        return Dates.dateFormat(d.date, 'd.m.y') + ' ' + Dates.timeFormat(d.begin) + '-' + Dates.timeFormat(d.end);
+
+        try {
+            // Use the longest scheduler range so recurring bookings cannot keep the search running indefinitely.
+            for (let day = 0; day < 8 * 7; day++) {
+                Store.data.session.activeDay = date;
+                let appointments = Store.data.tickets.flatMap(
+                    ticket => Dates.parseDateString(ticket.date, 'tickets') || []
+                );
+                do {
+                    if (
+                        !appointments.some(
+                            appointment =>
+                                appointment.begin !== null &&
+                                appointment.end !== null &&
+                                begin < appointment.end &&
+                                begin + 0.5 > appointment.begin
+                        )
+                    ) {
+                        return `${Dates.dateFormat(date, 'd.m.y')} ${Dates.timeFormat(begin)}-${Dates.timeFormat(begin + 0.5)}`;
+                    }
+                    begin += 0.5;
+                } while (begin < 21);
+                date = Dates.addDays(date, 1);
+                begin = Store.data.hourBegin;
+            }
+        } finally {
+            Store.data.session.activeDay = activeDay;
+        }
+        return null;
     }
 
     static determineNextFreeSlotAdvanced(priority, time) {
@@ -637,12 +630,12 @@ export default class Scheduler {
                         d_shift = 2;
                     }
                     d.date.setDate(d.date.getDate() + d_shift);
-                    d.date.setHours(9);
-                    d.begin = 9;
+                    d.date.setHours(Store.data.hourBegin);
+                    d.begin = Store.data.hourBegin;
                     d.end = d.begin + time;
-                } else if (d.begin < 9) {
-                    d.date.setHours(9);
-                    d.begin = 9;
+                } else if (d.begin < Store.data.hourBegin) {
+                    d.date.setHours(Store.data.hourBegin);
+                    d.begin = Store.data.hourBegin;
                     d.end = d.begin + time;
                 }
             }
@@ -828,51 +821,34 @@ export default class Scheduler {
         Scheduler.indicatorIntervalFn();
     }
 
-    static indicatorIntervalValue() {
-        let $el_indicator = document.querySelector('.scheduler__cell--indicator'),
-            $el_container = document.querySelector('.scheduler__cell--indicator-container'),
-            $el_appointments = document.querySelector('.scheduler__appointments'),
-            $el_row = document.querySelector('.scheduler__table-body .scheduler__row:first-child');
-
-        if ($el_indicator !== null && $el_container !== null && $el_appointments !== null && $el_row !== null) {
-            let now = new Date(),
-                hour_start = Store.data.hourBegin,
-                hour_end = 24,
-                sec_total = (hour_end - hour_start) * 60 * 60,
-                sec_cur = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds(),
-                sec_start = sec_cur - hour_start * 60 * 60,
-                percentage = 0;
-            if (sec_start <= 0) {
-                percentage = sec_start / sec_total;
-            } else if (sec_start >= sec_total) {
-                percentage = 1;
-            } else {
-                percentage = sec_start / sec_total;
-            }
-            let h_container = $el_container.offsetHeight,
-                h_appointments = $el_appointments.offsetHeight,
-                h_row = $el_row.offsetHeight;
-
-            return h_container + h_row + percentage * (h_appointments - h_row);
-        }
-
-        return 0;
-    }
-
     static indicatorIntervalFn() {
-        let $el_indicator = document.querySelector('.scheduler__cell--indicator');
-        if ($el_indicator !== null) {
-            $el_indicator.style.top = Scheduler.indicatorIntervalValue() + 'px';
-            tippy($el_indicator, {
-                content:
-                    '⏳' +
-                    ('0' + new Date().getHours()).slice(-2) +
-                    ':' +
-                    ('0' + new Date().getMinutes()).slice(-2) +
-                    '⏳',
-                interactive: false
-            });
+        let $indicator = document.querySelector<HTMLElement>('.scheduler__cell--indicator'),
+            $container = document.querySelector<HTMLElement>('.scheduler__cell--indicator-container'),
+            $appointments = document.querySelector<HTMLElement>('.scheduler__appointments'),
+            $allDayRow = document.querySelector<HTMLElement>('.scheduler__table-body .scheduler__row:first-child');
+        if ($indicator === null || $container === null || $appointments === null || $allDayRow === null) {
+            return;
         }
+
+        let now = new Date(),
+            secondsFromStart =
+                (now.getHours() - Store.data.hourBegin) * 3600 + now.getMinutes() * 60 + now.getSeconds();
+        $indicator.hidden = secondsFromStart < 0;
+        if ($indicator.hidden) {
+            return;
+        }
+
+        let totalSeconds = (24 - Store.data.hourBegin) * 3600,
+            rowHeight = $allDayRow.offsetHeight;
+        $indicator.style.top =
+            $container.offsetHeight +
+            rowHeight +
+            (secondsFromStart / totalSeconds) * ($appointments.offsetHeight - rowHeight) +
+            'px';
+        tippy($indicator, {
+            content: `⏳${Dates.dateFormat(now, 'H:i')}⏳`,
+            interactive: false
+        });
     }
 
     static generateLinkToEmptyDatesSum() {

@@ -72,7 +72,7 @@
 }
 
 .scheduler__row {
-    height: calc(100% / (24 + 1 - 9)); // 24 + 1 - hourBegin
+    height: calc(100% / var(--scheduler-row-count));
     display: block;
     .scheduler__table-head & {
         height: 50%;

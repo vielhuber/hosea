@@ -434,7 +434,7 @@ export default class Quickbox {
             }
         });
 
-        document.addEventListener('click', e => {
+        document.addEventListener('click', async e => {
             let el = (e.target as Element).closest('.quickbox__mail-submit');
             if (el) {
                 e.preventDefault();
@@ -443,30 +443,38 @@ export default class Quickbox {
                     mail = Store.data.mails.filter(mails__value => mails__value.id === id)[0],
                     action = el.classList.contains('quickbox__mail-submit--create') ? 'create' : 'discard';
 
+                if (action === 'create' && form.querySelector('[name="action_ticket_time"]:checked') !== null) {
+                    let date = form.querySelector('[name="action_ticket_time"]:checked').value;
+                    let $submitButtons = form.querySelectorAll<HTMLInputElement>('.quickbox__mail-submit');
+                    $submitButtons.forEach($button => ($button.disabled = true));
+                    try {
+                        await Tickets.createAndAppendTicket(
+                            {
+                                date: date,
+                                description: mail.subject,
+                                priority: 'A',
+                                project: 'mail',
+                                status: 'scheduled',
+                                time: '0,50',
+                                visible: true
+                            },
+                            null,
+                            1,
+                            false,
+                            true
+                        );
+                    } catch {
+                        $submitButtons.forEach($button => ($button.disabled = false));
+                        Footer.updateStatus('error creating new ticket', 'error');
+                        return;
+                    }
+                }
+
                 form.closest('.quickbox__mail').classList.add(
                     'quickbox__mail--move-' + (action === 'discard' ? 'left' : 'right')
                 );
                 document.querySelector('.quickbox__mails').style.overflowY = 'auto';
                 document.querySelector('.quickbox__mails').scrollTop = this.lastScrollPos;
-
-                if (action === 'create' && form.querySelector('[name="action_ticket_time"]:checked') !== null) {
-                    let date = form.querySelector('[name="action_ticket_time"]:checked').value;
-                    Tickets.createAndAppendTicket(
-                        {
-                            date: date,
-                            description: mail.subject,
-                            priority: 'A',
-                            project: 'mail',
-                            status: 'scheduled',
-                            time: '0,50',
-                            visible: true
-                        },
-                        null,
-                        1,
-                        false,
-                        true
-                    );
-                }
 
                 Store.data.busy = true;
                 Store.data.api
