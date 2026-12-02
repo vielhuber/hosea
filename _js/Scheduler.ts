@@ -8,7 +8,7 @@ import tippy from 'tippy.js';
 import Html from './Html';
 
 export default class Scheduler {
-    static readonly DISPLAY_START_HOUR = 7;
+    static readonly INDICATOR_START_HOUR = 7;
 
     static async initScheduler() {
         Html.updateTitle();
@@ -168,7 +168,7 @@ export default class Scheduler {
                             .join('')}
                     </tr>
                 </thead>
-                <tbody class="scheduler__table-body" style="--scheduler-row-count: ${24 + 1 - Scheduler.DISPLAY_START_HOUR};">
+                <tbody class="scheduler__table-body" style="--scheduler-row-count: ${24 + 1 - Store.data.hourBegin};">
                     <tr class="scheduler__row">
                         <td class="scheduler__cell" style="width: ${width};"></td>
                         ${Array(
@@ -203,11 +203,11 @@ export default class Scheduler {
                             )
                             .join('')}
                     </tr>
-                    ${Array(24 - Scheduler.DISPLAY_START_HOUR)
+                    ${Array(24 - Store.data.hourBegin)
                         .join('0')
                         .split('0')
                         .map((item, j) => {
-                            j = j + Scheduler.DISPLAY_START_HOUR;
+                            j = j + Store.data.hourBegin;
                             return `
                             <tr class="scheduler__row">
                                 <td class="scheduler__cell" style="width: ${width};">${('0' + j).slice(-2)}&ndash;${(
@@ -521,7 +521,7 @@ export default class Scheduler {
         generatedDates.forEach(date__value => {
             let posTop,
                 posBottom,
-                heightFrac = 100 / (24 + 1 - Scheduler.DISPLAY_START_HOUR);
+                heightFrac = 100 / (24 + 1 - Store.data.hourBegin);
             if (date__value.begin === null) {
                 posTop =
                     (generatedDatesUndefinedCur[date__value.day] / generatedDatesUndefinedMax[date__value.day]) *
@@ -532,8 +532,8 @@ export default class Scheduler {
                         heightFrac;
                 generatedDatesUndefinedCur[date__value.day]++;
             } else {
-                posTop = heightFrac * (date__value.begin - (Scheduler.DISPLAY_START_HOUR - 1));
-                posBottom = 100 - heightFrac * (date__value.end - (Scheduler.DISPLAY_START_HOUR - 1));
+                posTop = heightFrac * (date__value.begin - (Store.data.hourBegin - 1));
+                posBottom = 100 - heightFrac * (date__value.end - (Store.data.hourBegin - 1));
             }
 
             let width,
@@ -834,18 +834,18 @@ export default class Scheduler {
 
         let now = new Date(),
             secondsFromStart =
-                (now.getHours() - Scheduler.DISPLAY_START_HOUR) * 3600 + now.getMinutes() * 60 + now.getSeconds();
-        $indicator.hidden = secondsFromStart < 0;
+                (now.getHours() - Store.data.hourBegin) * 3600 + now.getMinutes() * 60 + now.getSeconds();
+        $indicator.hidden = now.getHours() < Scheduler.INDICATOR_START_HOUR;
         if ($indicator.hidden) {
             return;
         }
 
-        let totalSeconds = (24 - Scheduler.DISPLAY_START_HOUR) * 3600,
+        let totalSeconds = (24 - Store.data.hourBegin) * 3600,
             rowHeight = $allDayRow.offsetHeight;
         $indicator.style.top =
             $container.offsetHeight +
             rowHeight +
-            (secondsFromStart / totalSeconds) * ($appointments.offsetHeight - rowHeight) +
+            (Math.max(secondsFromStart, 0) / totalSeconds) * ($appointments.offsetHeight - rowHeight) +
             'px';
         tippy($indicator, {
             content: `⏳${Dates.dateFormat(now, 'H:i')}⏳`,
