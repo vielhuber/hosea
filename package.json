@@ -37,7 +37,7 @@
         "run-sequence": "^2.2.1",
         "sass": "^1.108.2",
         "sweetalert2": "^11.26.25",
-        "terser": "^5.51.2",
+        "terser": "^5.51.3",
         "tippy.js": "^6.3.7",
         "typescript": "^7.0.2",
         "vinyl-buffer": "^1.0.1",
@@ -53,7 +53,7 @@
         "ws": "^8.21.0"
     },
     "name": "hosea",
-    "version": "2.9.3",
+    "version": "2.9.4",
     "description": "",
     "main": "_public/_build/bundle.js",
     "author": "David <david@vielhuber.de> (https://vielhuber.de)",
