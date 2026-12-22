@@ -3,8 +3,6 @@
 /_backup/
 /config.json
 /vendor/
-/composer.lock
-/package-lock.json
 /backup.sql
 /_public/_build/*tmp*
 /.playwright-mcp
