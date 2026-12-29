@@ -60,6 +60,7 @@ class MCP
     ): string {
         $dateFormatted = $this->isoToAppDate($date, $timeFrom, $timeTo);
         $id = $this->db->insert('tickets', [
+            'user_id' => $this->firstUserId(),
             'status' => $status,
             'priority' => $priority,
             'date' => $dateFormatted,
@@ -101,7 +102,9 @@ class MCP
         $tickets = $this->db->fetch_all(
             'SELECT id, status, priority, date, time, project, description, updated_at
              FROM tickets
-             ORDER BY id DESC'
+             WHERE user_id = ?
+             ORDER BY id DESC',
+            $this->firstUserId()
         );
 
         $result = [];
@@ -176,7 +179,9 @@ class MCP
         ]
         string $time = ''
     ): string {
-        if (!$this->ticketExists($id)) {
+        $userId = $this->firstUserId();
+        $ticket = $this->db->fetch_row('SELECT date FROM tickets WHERE id = ? AND user_id = ?', $id, $userId);
+        if ($ticket === false) {
             return json_encode(['success' => false, 'message' => 'Not found.']);
         }
         $values = ['updated_at' => date('Y-m-d H:i:s')];
@@ -198,14 +203,13 @@ class MCP
         if ($date !== '') {
             // preserve existing time portion if no new time is provided
             if ($timeFrom === '' && $timeTo === '') {
-                $existing = $this->db->fetch_var('SELECT date FROM tickets WHERE id = ?', $id);
-                [$timeFrom, $timeTo] = $this->extractTimeFromDate($existing ?? '');
+                [$timeFrom, $timeTo] = $this->extractTimeFromDate($ticket['date'] ?? '');
                 $timeFrom = $timeFrom ?? '';
                 $timeTo = $timeTo ?? '';
             }
             $values['date'] = $this->isoToAppDate($date, $timeFrom, $timeTo);
         }
-        $this->db->update('tickets', $values, ['id' => $id]);
+        $this->db->update('tickets', $values, ['id' => $id, 'user_id' => $userId]);
         return json_encode(['success' => true, 'id' => $id]);
     }
 
@@ -218,13 +222,14 @@ class MCP
     public function deleteAppointment(
         #[Schema(type: 'integer', description: 'ID of the appointment to delete.')] int $id
     ): string {
-        if (!$this->ticketExists($id)) {
-            return json_encode(['success' => false, 'message' => 'Not found.']);
-        }
+        $userId = $this->firstUserId();
         $this->db->begin_transaction();
         try {
+            if ($this->db->delete('tickets', ['id' => $id, 'user_id' => $userId]) !== 1) {
+                $this->db->rollback();
+                return json_encode(['success' => false, 'message' => 'Not found.']);
+            }
             $this->db->delete('attachments', ['ticket_id' => $id]);
-            $this->db->delete('tickets', ['id' => $id]);
             $this->db->commit();
         } catch (\PDOException $exception) {
             if ($this->db->in_transaction()) {
@@ -237,9 +242,16 @@ class MCP
 
     // --- Helpers ---
 
-    private function ticketExists(int $id): bool
+    /**
+     * Resolve the account on each call, including in long-lived MCP sessions.
+     */
+    private function firstUserId(): int
     {
-        return (int) $this->db->fetch_var('SELECT COUNT(*) FROM tickets WHERE id = ?', $id) > 0;
+        $userId = $this->db->fetch_var('SELECT id FROM users ORDER BY id ASC LIMIT 1');
+        if ($userId === null) {
+            throw new \RuntimeException('No user found.');
+        }
+        return (int) $userId;
     }
 
     /**
